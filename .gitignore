@@ -1,0 +1,6 @@
+node_modules
+.env
+.env.*
+!.env.example
+# templates, pictures, attachments and the sent list: real client data, never commit
+data

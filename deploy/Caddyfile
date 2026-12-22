@@ -1,0 +1,19 @@
+# Caddy gets the https certificate by itself and passes visitors to the frontend.
+# Change mailer.sunorbit.in to your own domain, then copy this file to /etc/caddy/Caddyfile.
+
+mailer.sunorbit.in {
+	encode zstd gzip
+
+	# Pictures up to 5 MB, attached files up to 28 MB (the most Amazon SES can send)
+	request_body {
+		max_size 30MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:3000
+}
