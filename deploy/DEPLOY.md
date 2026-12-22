@@ -7,6 +7,22 @@ Everything runs on one EC2 server. No database is needed: templates, settings, t
 
 Only Caddy can be reached from the internet. The frontend and backend listen on 127.0.0.1 only.
 
+## On a server that already runs other apps and Nginx
+
+Steps 1 to 7 below set up a fresh server with Caddy. On a shared server that already runs Nginx (for example the one with Plinth, PropTech and Token in `/var/www`), do this instead:
+
+1. **Folder:** `sudo mkdir -p /var/www/SunOrbit-Mailer && sudo chown ubuntu:ubuntu /var/www/SunOrbit-Mailer`, then clone both repos into it (step 3).
+2. **Free ports:** 3000 and 4000 are often taken. Check two free ones (no output means free):
+
+       sudo ss -ltnp | grep -E ':(3410|4410) '
+
+   In `backend/.env` set `PORT=4410` and `WEB_PORT=3410`. Create `frontend/.env` with `BACKEND_URL=http://127.0.0.1:4410`.
+3. **Start:** `./backend/deploy/update.sh`, then `pm2 save`. Skip `pm2 startup` if pm2 already starts on boot for the other apps.
+4. **Nginx, not Caddy:** follow the comments at the top of `deploy/nginx.conf` (copy it into `sites-available`, link it, `nginx -t`, reload), then `sudo certbot --nginx -d <your-domain>` for https.
+5. Set `HTTPS=1` in `backend/.env`, then `pm2 restart sunorbit-mailer-backend`.
+
+Do not install Caddy on such a server: it would fight Nginx for ports 80 and 443.
+
 ## 1. Create the server (AWS console)
 
 | Setting | Value |
@@ -118,8 +134,8 @@ Push your changes to GitHub, then on the server:
 | Problem | Look at |
 | --- | --- |
 | Page does not open | `sudo systemctl status caddy`, `sudo journalctl -u caddy -n 50` |
-| "The mailer cannot start" | `pm2 logs mailer-backend --lines 50` |
-| Page errors | `pm2 logs mailer-frontend --lines 50` |
+| "The mailer cannot start" | `pm2 logs sunorbit-mailer-backend --lines 50` |
+| Page errors | `pm2 logs sunorbit-mailer-frontend --lines 50` |
 | Emails refused | The backend log; check that `MAIL_FROM` is verified in SES (us-east-1) and SES is out of sandbox mode |
 | Certificate not issued | The DNS A record must point to the Elastic IP, and ports 80 and 443 must be open |
 
