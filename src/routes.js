@@ -14,10 +14,10 @@ const fileOf = n => ASSETS.includes(n) ? fileURLToPath(new URL('../assets/' + n,
 const senderName = by => !by ? 'SunOrbit Consulting' : /sunorbit/i.test(by) ? by : `${by}, SunOrbit`;
 const TYPE = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif' };
 
-/* Files attached to an email: any type and any number. The only limits are Amazon SES's own:
-   an email can be at most 40 MB once packed (files grow by about a third), and SES refuses
-   the program and script types below. */
-const MB = 1024 * 1024, ATTACH_MAX = 28 * MB;
+/* Files attached to an email: any type and any number, within what the mail service carries.
+   Gmail (Google Workspace) takes emails up to about 35 MB once packed, and files grow by about a third
+   when packed, so 25 MB of files is the most (Amazon SES allows a little more). Both refuse program files. */
+const MB = 1024 * 1024, ATTACH_MAX = 25 * MB;
 const SES_BLOCKED = new Set('ade adp app asp bas bat cer chm cmd com cpl crt csh der exe fxp gadget hlp hta inf ins isp its js jse ksh lib lnk mad maf mag mam maq mar mas mat mau mav maw mda mdb mde mdt mdw mdz msc msh msh1 msh2 mshxml msh1xml msh2xml msi msp mst ops pcd pif plg prf prg reg scf scr sct shb shs sys ps1 ps1xml ps2 ps2xml psc1 psc2 tmp url vb vbe vbs vps vsmacros vss vst vsw vws xnk'.split(' '));
 const TYPES = {
   pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -58,12 +58,12 @@ function sent(req, res) { json(res, 200, readSent()); }
 async function send(req, res) {
   if (!mailReady()) return fail(res, 503, 'Sending is not set up. Add the SMTP details to backend/.env.');
   const b = await readJson(req); if (!b) return fail(res, 400, 'The email is empty or too large.');
-  const { to, cc = [], html, text, test, attachments: files = [] } = b, subject = clean(b.subject);
+  const { to, cc = [], bcc = [], html, text, test, attachments: files = [] } = b, subject = clean(b.subject);
   const ok = a => Array.isArray(a) && a.every(x => typeof x === 'string' && ADDRESS.test(x));
-  if (!ok(to) || !ok(cc) || !to.length || to.length + cc.length > 10) return fail(res, 400, 'Check the addresses. One email can go to at most 10 people.');
+  if (!ok(to) || !ok(cc) || !ok(bcc) || !to.length || to.length + cc.length + bcc.length > 10) return fail(res, 400, 'Check the addresses. One email can go to at most 10 people in To, Cc and Bcc together.');
   if (!subject || typeof html !== 'string' || !html) return fail(res, 400, 'The email is empty.');
 
-  /* Attached files: only ones uploaded here, within what Amazon SES can carry */
+  /* Attached files: only ones uploaded here, within what the mail service can carry */
   if (!Array.isArray(files) || files.length > 200 || !files.every(f => f && typeof f.id === 'string' && ATTACH_ID.test(f.id))) return fail(res, 400, 'Check the attached files.');
   const attached = [];
   for (const f of files) {
@@ -72,7 +72,7 @@ async function send(req, res) {
     const ext = extOf(f.id);
     attached.push({ filename: fileName(f.name, ext), path: p, contentType: TYPES[ext] || 'application/octet-stream', size: stat.size });
   }
-  if (attached.reduce((t, f) => t + f.size, 0) > ATTACH_MAX) return fail(res, 413, 'The attached files are over 28 MB together, the most Amazon SES can send in one email. Remove some, or share large files as a link.');
+  if (attached.reduce((t, f) => t + f.size, 0) > ATTACH_MAX) return fail(res, 413, 'The attached files are over 25 MB together, the most Gmail can send in one email. Remove some, or share large files as a link.');
   if (!allow('send', 60, 36e5)) return fail(res, 429, 'The limit is 60 emails an hour. Try again later.');
 
   /* Pictures travel inside the email, so they show without a public web address */
@@ -85,9 +85,9 @@ async function send(req, res) {
 
   const by = clean(b.fromName);
   try {
-    const r = await mailer().sendMail({ from: { name: senderName(by), address: mailFrom() }, to, cc, replyTo: ADDRESS.test(b.replyTo || '') ? b.replyTo : undefined, subject, html, text: String(text || ''), attachments });
+    const r = await mailer().sendMail({ from: { name: senderName(by), address: mailFrom() }, to, cc, bcc, replyTo: ADDRESS.test(b.replyTo || '') ? b.replyTo : undefined, subject, html, text: String(text || ''), attachments });
     if (!test) {
-      await logSent({ at: Date.now(), to, cc, subject, template: clean(b.template), by, files: attached.map(f => f.filename) }).catch(() => { });
+      await logSent({ at: Date.now(), to, cc, bcc, subject, template: clean(b.template), by, files: attached.map(f => f.filename) }).catch(() => { });
       /* The email is out, so its draft is no longer needed */
       if (typeof b.draftId === 'string' && valid({ kind: 'drafts', id: b.draftId }) && hasItem('drafts', b.draftId)) await remove('drafts', b.draftId).catch(() => { });
     }
@@ -110,8 +110,8 @@ async function upload(req, res) {
 async function attach(req, res) {
   let name = ''; try { name = decodeURIComponent(req.headers['x-file-name'] || ''); } catch { }
   const ext = extOf(name);
-  if (SES_BLOCKED.has(ext)) return fail(res, 400, `Amazon SES does not allow .${ext} files in emails. Put it in a .zip file, or share it as a link.`);
-  const b = await readBody(req, ATTACH_MAX); if (!b) return fail(res, 413, 'That file is over 28 MB, the most Amazon SES can send in one email. Share it as a link instead.');
+  if (SES_BLOCKED.has(ext)) return fail(res, 400, `Email services do not allow .${ext} files in emails. Put it in a .zip file, or share it as a link.`);
+  const b = await readBody(req, ATTACH_MAX); if (!b) return fail(res, 413, 'That file is over 25 MB, the most Gmail can send in one email. Share it as a link instead.');
   if (!b.length) return fail(res, 400, 'That file is empty.');
   const id = crypto.randomBytes(12).toString('hex') + (ext ? '.' + ext : '');
   await fs.promises.writeFile(attachmentPath(id), b);

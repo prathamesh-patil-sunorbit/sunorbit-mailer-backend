@@ -26,8 +26,8 @@ It listens on http://127.0.0.1:4000. `GET /health` returns `{"ok":true}` when it
 | --- | --- |
 | APP_PASSWORD | Password the sales team signs in with, 5 characters or more |
 | SESSION_SECRET | Long random text, 32 characters or more |
-| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS | The mail server that sends the emails (Amazon SES SMTP, for example) |
-| MAIL_FROM | Address clients see. It must be verified in SES |
+| SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS | The mail server that sends the emails: Google Workspace (smtp.gmail.com, 465, an app password), or Amazon SES SMTP |
+| MAIL_FROM | Address clients see. With Gmail it must be SMTP_USER or one of its "Send mail as" addresses; with SES it must be verified in SES |
 | HTTPS | Set to 1 when served over https |
 | PORT, HOST | Where the API listens. Default `127.0.0.1:4000` |
 | DATA_DIR | Optional. Folder for templates, pictures, drafts and files. Default: `data` |
@@ -65,7 +65,7 @@ Every request that changes something must carry the header `X-Mailer: 1`.
 ## Limits
 
 - Everyone shares one password, so the sent list shows the name each person typed in Settings.
-- Attached files: any type and any number, up to 28 MB together, the most Amazon SES can send in one email (40 MB once packed). SES refuses program and script files such as .exe, .bat and .js.
+- Attached files: any type and any number, up to 25 MB together, the most Gmail can send in one email (about 35 MB once packed). Program and script files (.exe, .bat, .js and similar) are refused; zip them or share a link.
 - 10 recipients per email and 60 emails an hour. This tool is for one-to-one sales emails, not bulk campaigns.
 - Run one copy of the backend, because data is stored in files.
 

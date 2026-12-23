@@ -2,7 +2,7 @@
 
 Everything runs on one EC2 server. No database is needed: templates, settings, the sent list and pictures are files in `backend/data`, on the server's disk.
 
-    Browser ──https──> Caddy (ports 80/443) ──> frontend (127.0.0.1:3000) ──> backend (127.0.0.1:4000) ──> Amazon SES
+    Browser ──https──> Caddy (ports 80/443) ──> frontend (127.0.0.1:3000) ──> backend (127.0.0.1:4000) ──> Gmail (Google Workspace)
                                                                                    └── backend/data (files)
 
 Only Caddy can be reached from the internet. The frontend and backend listen on 127.0.0.1 only.
@@ -86,7 +86,7 @@ To bring along the templates, pictures and drafts you already have on your lapto
     chmod 600 backend/.env
     nano backend/.env
 
-Change `HTTPS=0` to `HTTPS=1`. Keep `HOST=127.0.0.1` and `PORT=4000`. Everything else (the SES details, the password) stays as it is.
+Change `HTTPS=0` to `HTTPS=1`. Keep `HOST=127.0.0.1` and `PORT=4000`. Everything else (the mail details, the password) stays as it is.
 
 ## 5. Start it
 
@@ -136,11 +136,11 @@ Push your changes to GitHub, then on the server:
 | Page does not open | `sudo systemctl status caddy`, `sudo journalctl -u caddy -n 50` |
 | "The mailer cannot start" | `pm2 logs sunorbit-mailer-backend --lines 50` |
 | Page errors | `pm2 logs sunorbit-mailer-frontend --lines 50` |
-| Emails refused | The backend log; check that `MAIL_FROM` is verified in SES (us-east-1) and SES is out of sandbox mode |
+| Emails refused | The backend log. Gmail: check the app password and that 2-Step Verification is on for hello@sunorbit.in. SES: check that `MAIL_FROM` is verified and SES is out of sandbox mode |
 | Certificate not issued | The DNS A record must point to the Elastic IP, and ports 80 and 443 must be open |
 
 ## Before the team uses it
 
-- Verify `sunorbit.in` in SES (us-east-1), with DKIM, and ask AWS to move SES out of sandbox mode.
+- Turn on DKIM signing for sunorbit.in in the Google Admin console (Apps > Google Workspace > Gmail > Authenticate email), so emails are less likely to land in spam.
 - Check that SPF and DMARC are set for sunorbit.in.
 - Keep SSH open to your IP only.
